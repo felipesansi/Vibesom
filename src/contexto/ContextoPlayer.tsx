@@ -227,7 +227,7 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
             if (!url && musica.streamUrl) {
                 const rawStream = musica.streamUrl.trim();
                 const ehRotaResolver = rawStream.includes('/resolver?') || rawStream.startsWith('/resolver');
-                const ehLinkYoutube = /(^|\\.)youtube\\.com\\/watch|youtu\\.be\\//i.test(rawStream);
+                const ehLinkYoutube = rawStream.includes('youtube.com/watch') || rawStream.includes('youtu.be/');
                 if (!ehRotaResolver && !ehLinkYoutube) url = urlStreamCompleta(rawStream);
             }
             if (!url) {
