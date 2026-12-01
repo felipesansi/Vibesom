@@ -15,8 +15,6 @@ import {
     Artista,
     Musica,
     ResultadoPesquisa,
-    buscarArtistasMB,
-    buscarMusicasYoutube,
     formatarDuracao,
     pesquisar
 } from '../../../lib/apiMusica';
@@ -118,23 +116,32 @@ export default function TelaBuscar() {
             setErro(null);
             setCarregando(true);
             try {
-                const [res, musicasYoutube, artistasMB] = await Promise.all([
-                    pesquisar(termoBusca, controlador.signal).catch(() => ({ artistas: [], musicas: [], playlists: [] })),
-                    buscarMusicasYoutube(termoBusca, controlador.signal).catch(() => []),
-                    buscarArtistasMB(termoBusca, controlador.signal).catch(() => [])
-                ]);
+                const res = await pesquisar(termoBusca, controlador.signal);
 
-                const musicasMap = new Map<string, Musica>();
-                [...res.musicas, ...musicasYoutube].forEach(item => musicasMap.set(`${item.source}:${item.id}`, item));
+                if (controlador.signal.aborted) return;
+
+                const musicasUnicas = new Map<string, Musica>();
+                res.musicas.forEach(item => {
+                    musicasUnicas.set(`${item.source}:${item.id}`, item);
+                });
+
+                const artistasUnicos = new Map<string, Artista>();
+                res.artistas.forEach(item => {
+                    const chave = item.nome.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();
+                    if (chave && !artistasUnicos.has(chave)) artistasUnicos.set(chave, item);
+                });
 
                 const resultadosCombinados = {
-                    ...res,
-                    musicas: [...musicasMap.values()],
-                    artistas: artistasMB.length > 0 ? artistasMB : res.artistas
+                    artistas: [...artistasUnicos.values()],
+                    musicas: [...musicasUnicas.values()],
+                    playlists: res.playlists ?? [],
                 };
 
                 setResultados(resultadosCombinados);
-                setMelhorArtista(resultadosCombinados.artistas.length > 0 ? resultadosCombinados.artistas[0] : null);
+                setMelhorArtista(resultadosCombinados.artistas[0] ?? null);
+                if (!resultadosCombinados.artistas.length && !resultadosCombinados.musicas.length) {
+                    setErro('Nenhum resultado encontrado nesta fonte. Tente outro termo ou nome de artista.');
+                }
             } catch (e) {
                 if (e instanceof Error && e.name !== 'AbortError') {
                     setResultados({ artistas: [], musicas: [], playlists: [] });
