@@ -1,50 +1,52 @@
-# Reprodução híbrida do VibeSom
+# Arquitetura de áudio independente do backend
 
-## Estado atual
+## Objetivo
 
-O aplicativo mantém um único motor de áudio em `src/contexto/ContextoPlayer.tsx`, baseado em `expo-audio`. Não crie um segundo player: telas e controles devem consumir `usePlayer()`.
+Busca e reprodução de músicas não dependem mais da API própria do VibeSom. O aplicativo consulta provedores públicos diretamente e entrega URLs HTTPS ao único player nativo baseado em `expo-audio`.
 
-A configuração Expo já habilita reprodução em segundo plano:
-- `expo-audio.enableBackgroundPlayback`
-- iOS `UIBackgroundModes: ["audio"]`
-- Android `FOREGROUND_SERVICE` e `FOREGROUND_SERVICE_MEDIA_PLAYBACK`
+## Fontes integradas
 
-## Fluxo híbrido
+- **Audius:** pesquisa e reprodução de faixas que os próprios criadores disponibilizam para streaming. O aplicativo tenta os discovery providers públicos em sequência.
+- **Apple iTunes Search:** metadados e prévias oficiais quando disponíveis. A prévia não equivale à faixa completa.
+- **Arquivos locais:** arquivos baixados pelo usuário e armazenados no diretório privado do aplicativo podem ser reproduzidos sem conexão.
+- **YouTube:** continua no fluxo oficial incorporado como vídeo. Não é convertido em áudio nem extraído.
 
-1. **Faixa baixada:** `obterArquivoMusicaBaixada()` fornece o arquivo local. A reprodução não depende de API nem de rede.
-2. **URL de áudio direta:** quando o catálogo fornece uma URL HTTPS reproduzível, o player tenta essa URL diretamente. A validade e a autorização continuam dependendo do provedor.
-3. **URL relativa ou resolução:** rotas como `/resolver` são resolvidas pela API configurada em `EXPO_PUBLIC_API_URL`.
-4. **Fallback:** se uma fonte falhar, o player pode consultar a pesquisa da API para encontrar outra fonte compatível.
-5. **YouTube:** permanece no fluxo de vídeo incorporado oficial; não é convertido em stream de áudio pelo player nativo.
+## Fluxo de reprodução
 
-## Persistência local
+1. A tela chama `pesquisar()`, que agora delega a `src/lib/fontesLocais.ts`.
+2. `fontesLocais.ts` consulta Audius e iTunes diretamente, sem chamar `EXPO_PUBLIC_API_URL`.
+3. Ao tocar uma faixa, `ContextoPlayer` prioriza o arquivo local; caso não exista, usa a URL HTTPS entregue pela fonte.
+4. Se a faixa restaurada não tiver URL (URLs temporárias não são persistidas), `resolverAudio()` procura novamente no Audius diretamente.
+5. O mesmo `ProvedorPlayer` atende mini-player, fila e controles de mídia do sistema.
 
-`src/app/services/PersistenciaFilaPlayer.ts` guarda fila, índice, repetição e aleatório no diretório de documentos do app. URLs de streaming são removidas antes da gravação porque podem conter tokens ou expirar. Ao retomar uma faixa que não está baixada, o fluxo deve obter uma nova URL válida.
+## O que não exige servidor próprio
 
-A persistência não baixa músicas automaticamente e não transforma fontes remotas em conteúdo offline. Para ouvir sem rede, a faixa precisa ter sido baixada por um fluxo autorizado e estar presente no armazenamento local.
+- Pesquisa básica de faixas nos provedores integrados.
+- Reprodução de streams HTTPS públicos disponibilizados pelos provedores.
+- Reprodução de arquivos já baixados.
+- Persistência local da fila e das preferências do player.
 
-## Limites e segurança
+## O que continua opcional ou separado
 
-- Não há garantia de que um provedor permita reprodução indefinida, em segundo plano ou sem autenticação.
-- Não contorne DRM, paywalls, restrições de região ou termos de serviço.
-- Não grave tokens, URLs assinadas ou credenciais no estado persistido.
-- A API pode ser hospedada fora da Vercel; basta configurar `EXPO_PUBLIC_API_URL` para uma implantação compatível com os endpoints usados pelo app.
-- Alterações em plugins nativos e permissões exigem novo development build / APK; uma atualização OTA não altera o binário nativo já instalado.
+Autenticação, sincronização de favoritos, playlists na nuvem, artistas seguidos e recursos específicos do Supabase/API continuam sendo funcionalidades separadas. A retirada da API musical não migra automaticamente esses dados para armazenamento local.
 
-## Verificação
+## Limites importantes
 
-Antes de publicar uma versão de produção, execute no ambiente do projeto:
+- Audius não possui todo o catálogo comercial; a disponibilidade depende dos criadores e dos discovery providers.
+- As prévias Apple são curtas e não devem ser apresentadas como faixas completas.
+- Nenhuma fonte pública garante disponibilidade permanente, reprodução offline ou ausência de restrições.
+- Não contorne DRM, paywalls, autenticação, bloqueios regionais ou termos dos provedores.
+- Para ouvir offline, é necessário um arquivo efetivamente armazenado no dispositivo e permitido para download.
+
+## Validação Android
+
+Executar no projeto:
 
 ```bash
-bun install
+npm ci
 npx expo-doctor
 npx tsc --noEmit
+npx expo export --platform android
 ```
 
-Depois valide em um development build Android real:
-- iniciar, pausar, retomar e avançar com tela bloqueada;
-- receber interrupção de áudio (chamada/assistente) e retomar;
-- restaurar fila após encerrar e reabrir o app;
-- tocar arquivo baixado em modo avião;
-- tocar URL direta com a API indisponível;
-- confirmar que rotas relativas e resolução apresentam erro compreensível sem API.
+Depois validar em APK instalado: pesquisa sem API própria, reprodução Audius, prévia Apple, tela bloqueada, Bluetooth, interrupções, retomada da fila e reprodução de arquivo local em modo avião.
