@@ -137,10 +137,16 @@ export default function TelaYouTube() {
                                     <WebView
                                         key={videoSelecionado.id}
                                         source={{
-                                            uri: `https://www.youtube-nocookie.com/embed/${videoSelecionado.id}?playsinline=1&controls=1&autoplay=0&rel=0`,
+                                            html: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head><body><iframe src="https://www.youtube-nocookie.com/embed/${videoSelecionado.id}?enablejsapi=1&origin=https%3A%2F%2Fvibesom-api.vercel.app&playsinline=1&controls=1&autoplay=0&rel=0" title="YouTube player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>`,
+                                            baseUrl: 'https://vibesom-api.vercel.app/',
                                         }}
                                         style={estilos.webView}
                                         containerStyle={estilos.webViewContainer}
+                                        javaScriptEnabled
+                                        domStorageEnabled
+                                        thirdPartyCookiesEnabled
+                                        sharedCookiesEnabled
+                                        setSupportMultipleWindows={false}
                                         allowsFullscreenVideo
                                         allowsInlineMediaPlayback
                                         mediaPlaybackRequiresUserAction
