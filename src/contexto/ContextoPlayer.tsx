@@ -197,7 +197,11 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
 
     const tocar: ContextoPlayerValor['tocar'] = useCallback(async (musica, novaLista) => {
         if (musica.source.toLowerCase() === 'youtube') {
+            requisicaoAtual.current += 1;
+            iniciarAoCarregar.current = false;
             player.pause();
+            setErroMsg(null);
+            setEstado('pausado');
             router.push({ pathname: '/youtube', params: { videoId: musica.id } });
             return;
         }
@@ -221,15 +225,10 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
 
             let url = obterArquivoMusicaBaixada(musica) ?? '';
             if (!url && musica.streamUrl) {
-                const rawStream = musica.streamUrl;
-                // Se a streamUrl aponta para o endpoint /resolver (retorna JSON, não áudio),
-                // precisa chamar resolverAudio para obter a URL real de streaming.
+                const rawStream = musica.streamUrl.trim();
                 const ehRotaResolver = rawStream.includes('/resolver?') || rawStream.startsWith('/resolver');
-                if (ehRotaResolver) {
-                    // Não usamos a URL diretamente — será resolvida abaixo
-                } else {
-                    url = urlStreamCompleta(rawStream);
-                }
+                const ehLinkYoutube = /(^|\\.)youtube\\.com\\/watch|youtu\\.be\\//i.test(rawStream);
+                if (!ehRotaResolver && !ehLinkYoutube) url = urlStreamCompleta(rawStream);
             }
             if (!url) {
                 try {
