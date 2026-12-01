@@ -5,6 +5,7 @@ on:
     branches:
       - feat/player-hibrido-offline
       - refactor/player-sem-backend
+      - fix/react-native-search
   workflow_dispatch:
 
 permissions:
