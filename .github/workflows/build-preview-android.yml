@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/player-hibrido-offline
+      - refactor/player-sem-backend
   workflow_dispatch:
 
 permissions:
