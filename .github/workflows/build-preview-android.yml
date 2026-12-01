@@ -5,6 +5,7 @@ on:
     branches:
       - feat/player-hibrido-offline
       - refactor/player-sem-backend
+      - feat/rn-stable-audio-engine
       - fix/react-native-search
   workflow_dispatch:
 
