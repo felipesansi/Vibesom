@@ -1,6 +1,6 @@
 
 const URL_BASE = (
-    process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.felipesansi2012.workers.dev'
+    process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.vercel.app'
 ).replace(/\/$/, '');
 
 
@@ -21,6 +21,8 @@ export type Musica = {
      * — use urlStreamCompleta() para resolver.
      */
     streamUrl: string;
+    /** URL do player oficial quando a faixa vem do YouTube. */
+    playerUrl?: string;
 };
 
 /**
