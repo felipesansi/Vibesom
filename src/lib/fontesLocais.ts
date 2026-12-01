@@ -7,7 +7,10 @@ const AUDIUS_PROVIDERS = [
 ];
 
 const APP_NAME = 'VibeSom';
-const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.vercel.app').replace(/\/$/, '');
+const API_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL?.trim();
+const API_BASE = (API_CONFIGURADA && !API_CONFIGURADA.includes('workers.dev')
+    ? API_CONFIGURADA
+    : 'https://vibesom-api.vercel.app').replace(/\/$/, '');
 const TEMPO_LIMITE_MS = 9000;
 
 type AudiusTrack = {
