@@ -1,6 +1,9 @@
 
+const API_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL?.trim();
 const URL_BASE = (
-    process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.vercel.app'
+    API_CONFIGURADA && !API_CONFIGURADA.includes('workers.dev')
+        ? API_CONFIGURADA
+        : 'https://vibesom-api.vercel.app'
 ).replace(/\/$/, '');
 
 
