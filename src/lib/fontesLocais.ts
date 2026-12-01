@@ -7,7 +7,7 @@ const AUDIUS_PROVIDERS = [
 ];
 
 const APP_NAME = 'VibeSom';
-const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.felipesansi2012.workers.dev').replace(/\/$/, '');
+const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.vercel.app').replace(/\/$/, '');
 const TEMPO_LIMITE_MS = 9000;
 
 type AudiusTrack = {
@@ -168,7 +168,7 @@ export async function pesquisarNoDispositivo(
         if (response.ok) {
             const payload = await response.json() as Array<{
                 source?: string; id?: string | number; titulo?: string; artista?: string;
-                capa?: string | null; duracao?: number; streamUrl?: string;
+                capa?: string | null; duracao?: number; streamUrl?: string; playerUrl?: string;
             }>;
             const musicasApi: Musica[] = (Array.isArray(payload) ? payload : [])
                 .filter(item => item && item.id !== undefined && !!item.titulo)
@@ -182,6 +182,9 @@ export async function pesquisarNoDispositivo(
                     streamUrl: item.source?.toLowerCase() === 'youtube'
                         ? `https://www.youtube.com/watch?v=${item.id}`
                         : item.streamUrl || '',
+                    playerUrl: item.source?.toLowerCase() === 'youtube'
+                        ? (item.playerUrl || `https://www.youtube-nocookie.com/embed/${item.id}`)
+                        : undefined,
                 }));
             if (musicasApi.length) {
                 const artistas = new Map<string, Artista>();
