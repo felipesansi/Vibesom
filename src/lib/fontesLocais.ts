@@ -7,16 +7,24 @@ const AUDIUS_PROVIDERS = [
 ];
 
 const APP_NAME = 'VibeSom';
+const TEMPO_LIMITE_MS = 9000;
 
 type AudiusTrack = {
-    id: string | number;
+    id?: string | number;
     title?: string;
     duration?: number;
     artwork?: { '150x150'?: string; '480x480'?: string; '1000x1000'?: string } | null;
-    user?: { name?: string; handle?: string };
-    genre?: string;
+    user?: { id?: string | number; name?: string; handle?: string; profile_picture?: Record<string, string> | null };
     is_streamable?: boolean;
     is_stream_gated?: boolean;
+};
+
+type AudiusUser = {
+    id?: string | number;
+    name?: string;
+    handle?: string;
+    profile_picture?: { '150x150'?: string; '480x480'?: string; '1000x1000'?: string } | null;
+    follower_count?: number;
 };
 
 function normalizarTexto(valor: string): string {
@@ -28,63 +36,75 @@ function normalizarTexto(valor: string): string {
         .trim();
 }
 
+function criarSignalComTimeout(signal?: AbortSignal): { signal: AbortSignal; limpar: () => void } {
+    const controlador = new AbortController();
+    const abortar = () => controlador.abort();
+    if (signal?.aborted) controlador.abort();
+    else signal?.addEventListener('abort', abortar, { once: true });
+    const timeout = setTimeout(abortar, TEMPO_LIMITE_MS);
+    return {
+        signal: controlador.signal,
+        limpar: () => {
+            clearTimeout(timeout);
+            signal?.removeEventListener('abort', abortar);
+        },
+    };
+}
+
+async function requisitarDados<T>(url: string, signal?: AbortSignal): Promise<T | null> {
+    const controle = criarSignalComTimeout(signal);
+    try {
+        const response = await fetch(url, {
+            signal: controle.signal,
+            headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) return null;
+        const payload = await response.json() as { data?: T } | T;
+        if (payload && typeof payload === 'object' && 'data' in payload) {
+            return (payload as { data?: T }).data ?? null;
+        }
+        return payload as T;
+    } catch (error) {
+        if (signal?.aborted) throw error;
+        return null;
+    } finally {
+        controle.limpar();
+    }
+}
+
+function mapearArtista(user: AudiusUser): Artista | null {
+    const nome = user.name?.trim() || user.handle?.trim();
+    if (!user.id || !nome) return null;
+    const foto = user.profile_picture;
+    return {
+        id: String(user.id),
+        nome,
+        source: 'Audius',
+        capa: foto?.['480x480'] || foto?.['1000x1000'] || foto?.['150x150'] || null,
+        inscritos: typeof user.follower_count === 'number' ? String(user.follower_count) : undefined,
+    };
+}
+
 function mapearFaixaCompleta(track: AudiusTrack, provider: string): Musica | null {
-    // Não listar faixas não reproduzíveis nem conteúdo gated que exige autorização.
-    if (!track.id || !track.title || track.is_streamable === false || track.is_stream_gated === true) {
+    if (!track.id || !track.title?.trim() || track.is_streamable === false || track.is_stream_gated === true) {
         return null;
     }
-
     return {
         source: 'Audius',
         id: String(track.id),
         titulo: track.title,
         artista: track.user?.name || track.user?.handle || 'Artista independente',
-        album: undefined,
-        capa: track.artwork?.['1000x1000']
-            || track.artwork?.['480x480']
-            || track.artwork?.['150x150']
-            || null,
+        capa: track.artwork?.['1000x1000'] || track.artwork?.['480x480'] || track.artwork?.['150x150'] || null,
         duracao: Number(track.duration || 0),
-        // Endpoint oficial de stream do Audius: entrega o arquivo de áudio completo.
         streamUrl: `${provider}/v1/tracks/${encodeURIComponent(String(track.id))}/stream?app_name=${APP_NAME}`,
     };
 }
 
-async function buscarFaixasCompletasAudius(termo: string, signal?: AbortSignal): Promise<Musica[]> {
-    for (const provider of AUDIUS_PROVIDERS) {
-        try {
-            const params = new URLSearchParams({
-                query: termo,
-                limit: '30',
-                app_name: APP_NAME,
-            });
-            const response = await fetch(
-                `${provider}/v1/tracks/search?${params.toString()}`,
-                { signal },
-            );
-            if (!response.ok) continue;
-
-            const payload = await response.json() as { data?: AudiusTrack[] };
-            const musicas = (Array.isArray(payload.data) ? payload.data : [])
-                .map(track => mapearFaixaCompleta(track, provider))
-                .filter((item): item is Musica => item !== null);
-
-            if (musicas.length > 0) return musicas;
-        } catch (error) {
-            if (error instanceof Error && error.name === 'AbortError') throw error;
-        }
-    }
-
-    return [];
-}
-
-function montarArtistas(musicas: Musica[]): Artista[] {
+function montarArtistasDasFaixas(musicas: Musica[]): Artista[] {
     const artistas = new Map<string, Artista>();
-
     for (const musica of musicas) {
         const chave = normalizarTexto(musica.artista);
         if (!chave || artistas.has(chave)) continue;
-
         artistas.set(chave, {
             id: musica.artista,
             nome: musica.artista,
@@ -92,35 +112,65 @@ function montarArtistas(musicas: Musica[]): Artista[] {
             source: musica.source,
         });
     }
-
     return [...artistas.values()];
 }
 
-/**
- * Pesquisa diretamente no catálogo Audius, sem backend VibeSom.
- * Retorna somente faixas completas com streaming habilitado.
- * Não mistura previews de 30 segundos com músicas integrais.
- */
+async function buscarArtistasAudius(termo: string, signal?: AbortSignal): Promise<Artista[]> {
+    for (const provider of AUDIUS_PROVIDERS) {
+        if (signal?.aborted) throw new Error('Busca cancelada.');
+        const params = new URLSearchParams({ query: termo, limit: '20', app_name: APP_NAME });
+        const dados = await requisitarDados<AudiusUser[]>(
+            `${provider}/v1/users/search?${params.toString()}`,
+            signal,
+        );
+        const artistas = (Array.isArray(dados) ? dados : [])
+            .map(mapearArtista)
+            .filter((item): item is Artista => item !== null);
+        if (artistas.length) return artistas;
+    }
+    return [];
+}
+
+async function buscarFaixasCompletasAudius(termo: string, signal?: AbortSignal): Promise<Musica[]> {
+    for (const provider of AUDIUS_PROVIDERS) {
+        if (signal?.aborted) throw new Error('Busca cancelada.');
+        const params = new URLSearchParams({ query: termo, limit: '30', app_name: APP_NAME });
+        const dados = await requisitarDados<AudiusTrack[]>(
+            `${provider}/v1/tracks/search?${params.toString()}`,
+            signal,
+        );
+        const musicas = (Array.isArray(dados) ? dados : [])
+            .map(track => mapearFaixaCompleta(track, provider))
+            .filter((item): item is Musica => item !== null);
+        if (musicas.length) return musicas;
+    }
+    return [];
+}
+
+/** Pesquisa artistas e faixas diretamente no catálogo público do Audius, sem backend próprio. */
 export async function pesquisarNoDispositivo(
     termo: string,
     signal?: AbortSignal,
 ): Promise<ResultadoPesquisa> {
     const consulta = termo.trim();
     if (!consulta) return { artistas: [], musicas: [], playlists: [] };
+    if (signal?.aborted) throw new Error('Busca cancelada.');
 
-    const musicas = await buscarFaixasCompletasAudius(consulta, signal);
+    const [artistasEncontrados, musicas] = await Promise.all([
+        buscarArtistasAudius(consulta, signal),
+        buscarFaixasCompletasAudius(consulta, signal),
+    ]);
 
-    return {
-        artistas: montarArtistas(musicas),
-        musicas,
-        playlists: [],
-    };
+    const artistas = new Map<string, Artista>();
+    for (const artista of [...artistasEncontrados, ...montarArtistasDasFaixas(musicas)]) {
+        const chave = normalizarTexto(artista.nome);
+        if (chave && !artistas.has(chave)) artistas.set(chave, artista);
+    }
+
+    return { artistas: [...artistas.values()], musicas, playlists: [] };
 }
 
-/**
- * Reencontra uma faixa no catálogo Audius para restaurar a fila.
- * Só retorna uma faixa que tenha stream completo público disponível.
- */
+/** Reencontra uma faixa pública e integral no Audius para restaurar a fila. */
 export async function resolverFaixaNoDispositivo(
     artista: string,
     titulo: string,
@@ -129,34 +179,22 @@ export async function resolverFaixaNoDispositivo(
     const artistaAlvo = normalizarTexto(artista);
     const tituloAlvo = normalizarTexto(titulo);
     const consulta = [artista, titulo].filter(Boolean).join(' ').trim();
-
-    if (!consulta) {
-        throw new Error('Informe o nome da música e do artista.');
-    }
+    if (!consulta) throw new Error('Informe o nome da música e do artista.');
 
     const musicas = await buscarFaixasCompletasAudius(consulta, signal);
-
     const pontuar = (musica: Musica) => {
         const nome = normalizarTexto(musica.titulo);
         const autor = normalizarTexto(musica.artista);
         let pontos = 0;
-
         if (nome === tituloAlvo) pontos += 6;
         else if (nome.includes(tituloAlvo) || tituloAlvo.includes(nome)) pontos += 3;
-
         if (autor === artistaAlvo) pontos += 6;
         else if (autor.includes(artistaAlvo) || artistaAlvo.includes(autor)) pontos += 3;
-
         return pontos;
     };
-
-    const melhor = musicas.sort((a, b) => pontuar(b) - pontuar(a))[0];
-
+    const melhor = [...musicas].sort((a, b) => pontuar(b) - pontuar(a))[0];
     if (!melhor || pontuar(melhor) < 6) {
-        throw new Error(
-            'Não encontrei uma versão completa e liberada desta faixa no Audius. O catálogo não possui todas as músicas comerciais.',
-        );
+        throw new Error('Não encontrei uma versão completa e liberada desta faixa no Audius. O catálogo não possui todas as músicas comerciais.');
     }
-
     return melhor;
 }
