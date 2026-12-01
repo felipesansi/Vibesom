@@ -157,42 +157,46 @@ export async function pesquisarNoDispositivo(
     if (!consulta) return { artistas: [], musicas: [], playlists: [] };
     if (signal?.aborted) throw new Error('Busca cancelada.');
 
-    // Fonte primária: pesquisa de metadados no YouTube pela API VibeSom.
-    // A reprodução é encaminhada à tela com player oficial incorporado.
+    // Fonte primária: GET /pesquisa da API. A API retorna uma lista de faixas;
+    // resultados do YouTube usam URLs oficiais e são reproduzidos pelo iframe.
     try {
-        const params = new URLSearchParams({ termo: consulta, limite: '20' });
-        const response = await fetch(`${API_BASE}/youtube/busca?${params.toString()}`, {
+        const params = new URLSearchParams({ termo: consulta });
+        const response = await fetch(`${API_BASE}/pesquisa?${params.toString()}`, {
             signal,
             headers: { Accept: 'application/json' },
         });
         if (response.ok) {
-            const payload = await response.json() as {
-                artistas?: Array<{ id?: string; nome?: string; capa?: string; inscritos?: string }>;
-                musicas?: Array<{ id?: string; titulo?: string; artista?: string; capa?: string; duracao?: number }>;
-                playlists?: Array<{ id?: string; titulo?: string; artista?: string; capa?: string; quantidade?: number }>;
-            };
-            const musicasYouTube: Musica[] = (payload.musicas ?? [])
-                .filter(item => !!item.id && !!item.titulo)
+            const payload = await response.json() as Array<{
+                source?: string; id?: string | number; titulo?: string; artista?: string;
+                capa?: string | null; duracao?: number; streamUrl?: string;
+            }>;
+            const musicasApi: Musica[] = (Array.isArray(payload) ? payload : [])
+                .filter(item => item && item.id !== undefined && !!item.titulo)
                 .map(item => ({
-                    source: 'YouTube',
+                    source: item.source || 'Desconhecida',
                     id: String(item.id),
                     titulo: item.titulo!,
-                    artista: item.artista || 'Canal do YouTube',
+                    artista: item.artista || 'Artista desconhecido',
                     capa: item.capa || null,
                     duracao: Number(item.duracao || 0),
-                    streamUrl: `https://www.youtube.com/watch?v=${item.id}`,
+                    streamUrl: item.source?.toLowerCase() === 'youtube'
+                        ? `https://www.youtube.com/watch?v=${item.id}`
+                        : item.streamUrl || '',
                 }));
-            if (musicasYouTube.length) {
-                const artistasYouTube: Artista[] = (payload.artistas ?? [])
-                    .filter(item => !!item.nome)
-                    .map(item => ({
-                        source: 'YouTube',
-                        id: item.id || item.nome!,
-                        nome: item.nome!,
-                        capa: item.capa || null,
-                        inscritos: item.inscritos,
-                    }));
-                return { artistas: artistasYouTube, musicas: musicasYouTube, playlists: [] };
+            if (musicasApi.length) {
+                const artistas = new Map<string, Artista>();
+                for (const musica of musicasApi) {
+                    const chave = normalizarTexto(musica.artista);
+                    if (chave && !artistas.has(chave)) {
+                        artistas.set(chave, {
+                            id: musica.artista,
+                            nome: musica.artista,
+                            source: musica.source,
+                            capa: musica.capa,
+                        });
+                    }
+                }
+                return { artistas: [...artistas.values()], musicas: musicasApi, playlists: [] };
             }
         }
     } catch (error) {
