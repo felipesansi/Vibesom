@@ -7,7 +7,7 @@ const AUDIUS_PROVIDERS = [
 ];
 
 const APP_NAME = 'VibeSom';
-const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.felipesansi2012.workers.dev').replace(/\\/$/, '');
+const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.felipesansi2012.workers.dev').replace(/\/$/, '');
 const TEMPO_LIMITE_MS = 9000;
 
 type AudiusTrack = {
