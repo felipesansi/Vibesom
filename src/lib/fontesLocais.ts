@@ -115,8 +115,10 @@ export async function pesquisarNoDispositivo(termo: string, signal?: AbortSignal
     const consulta = termo.trim();
     if (!consulta) return { artistas: [], musicas: [], playlists: [] };
 
-    const audius = await buscarAudius(consulta, signal);
-    const apple = await buscarPreviewsApple(consulta, signal);
+    const [audius, apple] = await Promise.all([
+        buscarAudius(consulta, signal),
+        buscarPreviewsApple(consulta, signal),
+    ]);
     const musicas = [...audius, ...apple].filter((item, index, all) =>
         all.findIndex(other => normalizarTexto(other.titulo) === normalizarTexto(item.titulo)
             && normalizarTexto(other.artista) === normalizarTexto(item.artista)) === index,
@@ -133,7 +135,11 @@ export async function resolverFaixaNoDispositivo(artista: string, titulo: string
     const consulta = [artista, titulo].filter(Boolean).join(' ').trim();
     if (!consulta) throw new Error('Informe o nome da música e do artista.');
 
-    const musicas = await buscarAudius(consulta, signal);
+    const [audius, apple] = await Promise.all([
+        buscarAudius(consulta, signal),
+        buscarPreviewsApple(consulta, signal),
+    ]);
+    const musicas = [...audius, ...apple];
     const artistaAlvo = normalizarTexto(artista);
     const tituloAlvo = normalizarTexto(titulo);
 
@@ -150,7 +156,7 @@ export async function resolverFaixaNoDispositivo(artista: string, titulo: string
 
     const melhor = musicas.sort((a, b) => pontuar(b) - pontuar(a))[0];
     if (!melhor || pontuar(melhor) < 4) {
-        throw new Error('Não encontrei uma versão reproduzível desta faixa no Audius. Tente outra música.');
+        throw new Error('Não encontrei uma versão reproduzível desta faixa nas fontes disponíveis. Tente outra música.');
     }
     return melhor;
 }
