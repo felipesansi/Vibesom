@@ -600,11 +600,43 @@ export async function resolverAudio(
     artista: string,
     faixa: string,
     signal?: AbortSignal,
-): Promise<{ source: string; url: string; streamUrl?: string; titulo: string; artista?: string; capa?: string }> {
+): Promise<{ source: string; id: string; url: string; streamUrl?: string; titulo: string; artista?: string; capa?: string }> {
+    const parametros = new URLSearchParams({ artista: artista.trim(), faixa: faixa.trim() });
+
+    // Primeiro tenta a resolução central da API, que conhece todos os providers ativos.
+    try {
+        const resposta = await fetch(`${URL_BASE}/resolver?${parametros.toString()}`, {
+            signal,
+            headers: { Accept: 'application/json' },
+        });
+        if (resposta.ok) {
+            const dados = await resposta.json() as {
+                source?: string; id?: string | number; url?: string; streamUrl?: string;
+                titulo?: string; artista?: string; capa?: string | null;
+            };
+            const url = dados.url || dados.streamUrl || '';
+            if (dados.source && dados.id !== undefined && url) {
+                return {
+                    source: dados.source,
+                    id: String(dados.id),
+                    url,
+                    streamUrl: url,
+                    titulo: dados.titulo || faixa,
+                    artista: dados.artista || artista,
+                    capa: dados.capa ?? undefined,
+                };
+            }
+        }
+    } catch (erro) {
+        if (signal?.aborted) throw erro;
+    }
+
+    // Fallback local: Audius continua disponível mesmo se a API estiver fora do ar.
     const { resolverFaixaNoDispositivo } = await import('./fontesLocais');
     const musica = await resolverFaixaNoDispositivo(artista, faixa, signal);
     return {
         source: musica.source,
+        id: musica.id,
         url: musica.streamUrl,
         streamUrl: musica.streamUrl,
         titulo: musica.titulo,
