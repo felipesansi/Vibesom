@@ -600,11 +600,12 @@ export async function resolverAudio(
     artista: string,
     faixa: string,
     signal?: AbortSignal,
-): Promise<{ source: string; url: string; streamUrl?: string; titulo: string; artista?: string; capa?: string }> {
+): Promise<{ source: string; id: string; url: string; streamUrl?: string; titulo: string; artista?: string; capa?: string }> {
     const { resolverFaixaNoDispositivo } = await import('./fontesLocais');
     const musica = await resolverFaixaNoDispositivo(artista, faixa, signal);
     return {
         source: musica.source,
+        id: musica.id,
         url: musica.streamUrl,
         streamUrl: musica.streamUrl,
         titulo: musica.titulo,
