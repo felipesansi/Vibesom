@@ -273,9 +273,9 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
                 console.warn('[Player] Controles do sistema indisponíveis:', erro);
             }
 
-            // `replace` começa o carregamento em background. Iniciar aqui
-            // conserva o autoplay enquanto o HLS resolve o manifesto.
-            player.play();
+            // O efeito iniciarAoCarregar aguarda status.isLoaded antes de
+            // chamar play(). Não antecipar o comando: isso evita perder o
+            // autoplay enquanto o Android/iOS prepara a fonte ou o manifesto HLS.
 
         } catch (e) {
             if (requisicao !== requisicaoAtual.current) return;
