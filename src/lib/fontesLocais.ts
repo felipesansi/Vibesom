@@ -171,7 +171,7 @@ export async function pesquisarNoDispositivo(
         if (response.ok) {
             const payload = await response.json() as Array<{
                 source?: string; id?: string | number; titulo?: string; artista?: string;
-                capa?: string | null; duracao?: number; streamUrl?: string; playerUrl?: string;
+                capa?: string | null; duracao?: number; streamUrl?: string; playerUrl?: string; permalinkUrl?: string;
             }>;
             const musicasApi: Musica[] = (Array.isArray(payload) ? payload : [])
                 .filter(item => item && item.id !== undefined && !!item.titulo)
@@ -187,6 +187,9 @@ export async function pesquisarNoDispositivo(
                         : item.streamUrl || '',
                     playerUrl: item.source?.toLowerCase() === 'youtube'
                         ? (item.playerUrl || `https://www.youtube-nocookie.com/embed/${item.id}`)
+                        : undefined,
+                    permalinkUrl: item.source?.toLowerCase() === 'soundcloud' && typeof item.permalinkUrl === 'string'
+                        ? item.permalinkUrl
                         : undefined,
                 }));
             if (musicasApi.length) {

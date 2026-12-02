@@ -26,6 +26,8 @@ export type Musica = {
     streamUrl: string;
     /** URL do player oficial quando a faixa vem do YouTube. */
     playerUrl?: string;
+    /** URL pública da faixa no SoundCloud, usada pelo widget oficial. */
+    permalinkUrl?: string;
 };
 
 /**
