@@ -236,6 +236,24 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
                     const resolucao = await resolverAudio(musica.artista, musica.titulo);
                     if (requisicao !== requisicaoAtual.current) return;
                     url = urlStreamCompleta(resolucao.url || resolucao.streamUrl || '');
+
+                    // A fonte alternativa pode pertencer a outro provedor. Atualiza
+                    // a faixa exibida e a fila para não mostrar metadados incorretos.
+                    if (resolucao.id && resolucao.source) {
+                        const faixaResolvida: Musica = {
+                            ...musica,
+                            id: resolucao.id,
+                            source: resolucao.source,
+                            titulo: resolucao.titulo || musica.titulo,
+                            artista: resolucao.artista || musica.artista,
+                            capa: resolucao.capa || musica.capa,
+                            streamUrl: resolucao.streamUrl || resolucao.url,
+                        };
+                        setFaixaAtual(faixaResolvida);
+                        setLista(atual => atual.map(item =>
+                            item.id === musica.id && item.source === musica.source ? faixaResolvida : item
+                        ));
+                    }
                 } catch (erroResolucao) {
                     if (requisicao !== requisicaoAtual.current) return;
                     console.warn('[Player] API não encontrou uma fonte de áudio:', erroResolucao);
