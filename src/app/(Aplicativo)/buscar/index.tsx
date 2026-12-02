@@ -237,6 +237,14 @@ export default function TelaBuscar() {
             router.push({ pathname: '/youtube', params: { videoId: item.id } });
             return;
         }
+        if (item.source.toLowerCase() === 'soundcloud') {
+            if (!item.permalinkUrl) {
+                Alert.alert('Faixa indisponível', 'O SoundCloud não forneceu o endereço público necessário para abrir o player oficial.');
+                return;
+            }
+            router.push({ pathname: '/soundcloud', params: { permalinkUrl: item.permalinkUrl, titulo: item.titulo, artista: item.artista, capa: item.capa ?? '' } });
+            return;
+        }
 
         const ehAtual = faixaAtual?.id === item.id && faixaAtual?.source === item.source;
         if (ehAtual) {
