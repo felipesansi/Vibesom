@@ -1,6 +1,9 @@
 
+const API_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL?.trim();
 const URL_BASE = (
-    process.env.EXPO_PUBLIC_API_URL ?? 'https://vibesom-api.felipesansi2012.workers.dev'
+    API_CONFIGURADA && !API_CONFIGURADA.includes('workers.dev')
+        ? API_CONFIGURADA
+        : 'https://vibesom-api.vercel.app'
 ).replace(/\/$/, '');
 
 
@@ -21,6 +24,10 @@ export type Musica = {
      * — use urlStreamCompleta() para resolver.
      */
     streamUrl: string;
+    /** URL do player oficial quando a faixa vem do YouTube. */
+    playerUrl?: string;
+    /** URL pública da faixa no SoundCloud, usada pelo widget oficial. */
+    permalinkUrl?: string;
 };
 
 /**
@@ -316,98 +323,8 @@ export async function pesquisar(
     termo: string,
     signal?: AbortSignal
 ): Promise<ResultadoPesquisa> {
-    const termoLimpo = termo.trim();
-    const resultadoVazio: ResultadoPesquisa = {
-        artistas: [],
-        musicas: [],
-        playlists: [],
-    };
-    if (!termoLimpo) return resultadoVazio;
-
-    const params = new URLSearchParams({ termo: termoLimpo, limit: '50' });
-    const url = `${URL_BASE}/pesquisa?${params}`;
-
-    let resposta: Response;
-    try {
-        resposta = await fetch(url, { signal });
-    } catch (err: unknown) {
-        // Erro de rede ou abort
-        if (err instanceof Error && err.name === 'AbortError') throw err;
-        throw new Error('Sem conexão com o servidor.');
-    }
-
-    // 404 = nenhum resultado (tratamos como lista vazia)
-    if (resposta.status === 404) return resultadoVazio;
-
-    let dados: unknown;
-    try {
-        dados = await resposta.json();
-    } catch {
-        throw new Error('Resposta inválida do servidor.');
-    }
-
-    // Erros da API (400, 500, …)
-    if (!resposta.ok) {
-        const mensagem =
-            dados &&
-                typeof dados === 'object' &&
-                'erro' in dados &&
-                typeof (dados as { erro: unknown }).erro === 'string'
-                ? (dados as { erro: string }).erro
-                : `Erro na busca (${resposta.status})`;
-        throw new Error(mensagem);
-    }
-
-    if (Array.isArray(dados)) {
-        const musicas = dados as Musica[];
-        const artistasMap = new Map<string, { count: number; musica: Musica }>();
-
-        for (const musica of musicas) {
-            if (!musica.artista) continue;
-            if (!artistasMap.has(musica.artista)) {
-                artistasMap.set(musica.artista, { count: 0, musica: musica });
-            }
-            const entry = artistasMap.get(musica.artista)!;
-            entry.count++;
-        }
-
-        const artistas: Artista[] = [];
-        for (const [nome, { musica }] of artistasMap.entries()) {
-            artistas.push({
-                nome: nome,
-                capa: musica.capa,
-                id: nome,
-                source: musica.source,
-            });
-        }
-
-        artistas.sort((a, b) => {
-            const countA = artistasMap.get(a.nome)!.count;
-            const countB = artistasMap.get(b.nome)!.count;
-            return countB - countA;
-        });
-
-        // Retorna TODAS as músicas — não filtra por artista dominante
-        // pois buscas por título de música teriam artistas variados (uploaders)
-        return {
-            artistas: artistas,
-            musicas: musicas,
-            playlists: [],
-        };
-    }
-
-
-    // Valida se o objeto recebido tem a estrutura esperada
-    if (
-        dados &&
-        typeof dados === 'object' &&
-        'musicas' in dados &&
-        Array.isArray((dados as ResultadoPesquisa).musicas)
-    ) {
-        return dados as ResultadoPesquisa;
-    }
-
-    return resultadoVazio;
+    const { pesquisarNoDispositivo } = await import('./fontesLocais');
+    return pesquisarNoDispositivo(termo, signal);
 }
 
 /** Busca exclusivamente vídeos no endpoint YouTube da VibeSom API. */
@@ -684,34 +601,16 @@ export async function resolverAudio(
     faixa: string,
     signal?: AbortSignal,
 ): Promise<{ source: string; url: string; streamUrl?: string; titulo: string; artista?: string; capa?: string }> {
-    const params = new URLSearchParams({ artista, faixa });
-    const url = `${URL_BASE}/resolver?${params.toString()}`;
-
-    let resposta: Response;
-    try {
-        resposta = await fetch(url, { signal });
-    } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') throw err;
-        throw new Error('Sem conexão com o servidor.');
-    }
-
-    if (!resposta.ok) {
-        throw new Error('Áudio não encontrado em nenhuma plataforma.');
-    }
-
-    try {
-        const dados = await resposta.json();
-        return {
-            source: dados.source || 'Desconhecida',
-            url: dados.url || dados.streamUrl || '',
-            streamUrl: dados.streamUrl || dados.url || '',
-            titulo: dados.titulo || faixa,
-            artista: dados.artista || artista,
-            capa: dados.capa ?? null,
-        };
-    } catch {
-        throw new Error('Erro ao processar resposta do servidor.');
-    }
+    const { resolverFaixaNoDispositivo } = await import('./fontesLocais');
+    const musica = await resolverFaixaNoDispositivo(artista, faixa, signal);
+    return {
+        source: musica.source,
+        url: musica.streamUrl,
+        streamUrl: musica.streamUrl,
+        titulo: musica.titulo,
+        artista: musica.artista,
+        capa: musica.capa ?? undefined,
+    };
 }
 
 /**

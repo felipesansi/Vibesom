@@ -11,6 +11,7 @@ import React, {
 import { Alert } from 'react-native';
 import { Musica, pesquisar, resolverAudio, urlStreamCompleta } from '../lib/apiMusica';
 import { obterArquivoMusicaBaixada } from '../app/services/DownloadMusica';
+import { carregarFilaPersistida, salvarFilaPersistida } from '../app/services/PersistenciaFilaPlayer';
 
 
 type EstadoPlayer = 'parado' | 'carregando' | 'tocando' | 'pausado' | 'erro';
@@ -51,6 +52,8 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
     const tentouFallbackRef = useRef(false);
     const alternativasRef = useRef<Musica[]>([]);
     const indiceAlternativaRef = useRef(0);
+    const persistenciaCarregada = useRef(false);
+    const faixaRestauradaSemAudio = useRef(false);
 
     const player = useAudioPlayer(null);
     const status = useAudioPlayerStatus(player);
@@ -63,6 +66,35 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
             interruptionMode: 'doNotMix',
         }).catch(e => console.warn('[Player] setAudioModeAsync falhou:', e));
     }, []);
+
+    // Restaura a fila local sem depender da API ou de URLs temporárias.
+    useEffect(() => {
+        let ativo = true;
+        carregarFilaPersistida().then(estadoSalvo => {
+            if (!ativo) return;
+            if (estadoSalvo) {
+                setLista(estadoSalvo.lista);
+                setIndiceAtual(estadoSalvo.indiceAtual);
+                if (estadoSalvo.indiceAtual >= 0) {
+                    setFaixaAtual(estadoSalvo.lista[estadoSalvo.indiceAtual] ?? null);
+                    faixaRestauradaSemAudio.current = true;
+                }
+                setRepetir(estadoSalvo.repetir);
+                setAleatorio(estadoSalvo.aleatorio);
+            }
+            persistenciaCarregada.current = true;
+        }).catch(erro => {
+            console.warn('[Player] Falha ao restaurar fila:', erro);
+            persistenciaCarregada.current = true;
+        });
+        return () => { ativo = false; };
+    }, []);
+
+    // Salva fila e preferências localmente para sobreviver ao encerramento do app.
+    useEffect(() => {
+        if (!persistenciaCarregada.current) return;
+        void salvarFilaPersistida({ lista, indiceAtual, repetir, aleatorio });
+    }, [lista, indiceAtual, repetir, aleatorio]);
 
     // Sincroniza estado com status do player
     React.useEffect(() => {
@@ -79,6 +111,8 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
 
         if (status.playing) {
             setEstado('tocando');
+        } else if (faixaRestauradaSemAudio.current) {
+            setEstado('pausado');
         } else if (!status.isLoaded || status.isBuffering || estado === 'carregando') {
             setEstado('carregando');
         } else {
@@ -163,12 +197,17 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
 
     const tocar: ContextoPlayerValor['tocar'] = useCallback(async (musica, novaLista) => {
         if (musica.source.toLowerCase() === 'youtube') {
+            requisicaoAtual.current += 1;
+            iniciarAoCarregar.current = false;
             player.pause();
+            setErroMsg(null);
+            setEstado('pausado');
             router.push({ pathname: '/youtube', params: { videoId: musica.id } });
             return;
         }
 
         const requisicao = ++requisicaoAtual.current;
+        faixaRestauradaSemAudio.current = false;
         tentouFallbackRef.current = false;
         alternativasRef.current = [];
         indiceAlternativaRef.current = 0;
@@ -186,15 +225,10 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
 
             let url = obterArquivoMusicaBaixada(musica) ?? '';
             if (!url && musica.streamUrl) {
-                const rawStream = musica.streamUrl;
-                // Se a streamUrl aponta para o endpoint /resolver (retorna JSON, não áudio),
-                // precisa chamar resolverAudio para obter a URL real de streaming.
+                const rawStream = musica.streamUrl.trim();
                 const ehRotaResolver = rawStream.includes('/resolver?') || rawStream.startsWith('/resolver');
-                if (ehRotaResolver) {
-                    // Não usamos a URL diretamente — será resolvida abaixo
-                } else {
-                    url = urlStreamCompleta(rawStream);
-                }
+                const ehLinkYoutube = rawStream.includes('youtube.com/watch') || rawStream.includes('youtu.be/');
+                if (!ehRotaResolver && !ehLinkYoutube) url = urlStreamCompleta(rawStream);
             }
             if (!url) {
                 try {
@@ -341,6 +375,10 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
     }, [player]);
 
     const retomar = useCallback(() => {
+        if (faixaAtual && faixaRestauradaSemAudio.current) {
+            void tocar(faixaAtual);
+            return;
+        }
         setErroMsg(null);
         setEstado('carregando');
         if (faixaAtual) {
@@ -360,7 +398,7 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
         }
 
         player.play();
-    }, [player, faixaAtual]);
+    }, [player, faixaAtual, tocar]);
 
     const parar = useCallback(() => {
         requisicaoAtual.current += 1;
