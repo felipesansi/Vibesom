@@ -207,6 +207,7 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
         }
 
         const requisicao = ++requisicaoAtual.current;
+        iniciarAoCarregar.current = false;
         faixaRestauradaSemAudio.current = false;
         tentouFallbackRef.current = false;
         alternativasRef.current = [];
@@ -371,6 +372,7 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
     }, [faixaAtual, player]);
 
     const pausar = useCallback(() => {
+        iniciarAoCarregar.current = false;
         player.pause();
     }, [player]);
 
@@ -397,8 +399,13 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
             }
         }
 
-        player.play();
-    }, [player, faixaAtual, tocar]);
+        if (faixaAtual && status.isLoaded) {
+            iniciarAoCarregar.current = false;
+            player.play();
+        } else if (faixaAtual) {
+            iniciarAoCarregar.current = true;
+        }
+    }, [player, faixaAtual, tocar, status.isLoaded]);
 
     const parar = useCallback(() => {
         requisicaoAtual.current += 1;
