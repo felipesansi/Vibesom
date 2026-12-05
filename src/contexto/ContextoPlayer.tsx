@@ -96,11 +96,16 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
         void salvarFilaPersistida({ lista, indiceAtual, repetir, aleatorio });
     }, [lista, indiceAtual, repetir, aleatorio]);
 
-    // Sincroniza estado com status do player
+    // Sincroniza o estado com o status nativo do expo-audio.
     React.useEffect(() => {
         if (!faixaAtual) {
             setEstado('parado');
             setErroMsg(null);
+            return;
+        }
+
+        if (status.error) {
+            setEstado('erro');
             return;
         }
 
@@ -118,21 +123,41 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
         } else {
             setEstado('pausado');
         }
-    }, [status.playing, status.isLoaded, status.isBuffering, faixaAtual, erroMsg, estado]);
+    }, [status.playing, status.isLoaded, status.isBuffering, status.error, faixaAtual, erroMsg, estado]);
+
+    // expo-audio expõe falhas de rede/formato no próprio status. Antes elas
+    // ficavam invisíveis e o player podia permanecer eternamente carregando.
+    useEffect(() => {
+        if (!status.error || !faixaAtual) return;
+        iniciarAoCarregar.current = false;
+        console.error('[Player] Falha nativa ao carregar/reproduzir áudio:', {
+            source: faixaAtual.source,
+            id: faixaAtual.id,
+            error: status.error,
+        });
+        setErroMsg(`Não foi possível carregar o áudio de ${faixaAtual.source}: ${status.error}`);
+        setEstado('erro');
+    }, [status.error, faixaAtual?.id, faixaAtual?.source]);
 
     // HLS (SoundCloud) pode levar alguns segundos para carregar o manifesto.
     // Iniciar somente quando o player reportar a fonte pronta evita perder o
     // comando play enviado logo após replace() em conexões móveis lentas.
     useEffect(() => {
-        if (!iniciarAoCarregar.current || !status.isLoaded) return;
+        if (!iniciarAoCarregar.current || !status.isLoaded || status.error) return;
         iniciarAoCarregar.current = false;
-        player.play();
-    }, [status.isLoaded, player]);
+        try {
+            player.play();
+        } catch (erro) {
+            console.error('[Player] Falha ao iniciar após carregar:', erro);
+            setErroMsg(erro instanceof Error ? erro.message : 'Falha ao iniciar o áudio.');
+            setEstado('erro');
+        }
+    }, [status.isLoaded, status.error, player]);
 
     // Alguns provedores encerram a conexão sem propagar um erro nativo. Evita
     // que a interface fique carregando indefinidamente nesses casos.
     useEffect(() => {
-        if (!faixaAtual || estado !== 'carregando') return;
+        if (!faixaAtual || (estado !== 'carregando' && estado !== 'erro')) return;
 
         const limite = setTimeout(async () => {
             const requisicao = requisicaoAtual.current;
@@ -273,9 +298,9 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
                 console.warn('[Player] Controles do sistema indisponíveis:', erro);
             }
 
-            // `replace` começa o carregamento em background. Iniciar aqui
-            // conserva o autoplay enquanto o HLS resolve o manifesto.
-            player.play();
+            // O autoplay é disparado somente pelo efeito que observa isLoaded.
+            // Chamar play imediatamente após replace() pode competir com o
+            // carregamento da fonte em dispositivos Android mais lentos.
 
         } catch (e) {
             if (requisicao !== requisicaoAtual.current) return;
