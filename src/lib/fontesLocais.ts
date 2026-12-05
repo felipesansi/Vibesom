@@ -173,8 +173,18 @@ export async function pesquisarNoDispositivo(
                 source?: string; id?: string | number; titulo?: string; artista?: string;
                 capa?: string | null; duracao?: number; streamUrl?: string; playerUrl?: string; permalinkUrl?: string;
             }>;
+            // A busca principal entrega somente faixas com URL de áudio de uma fonte
+            // que disponibiliza streaming direto. Resultados YouTube exigem o player
+            // oficial e não devem ser convertidos em URLs de áudio pelo aplicativo.
             const musicasApi: Musica[] = (Array.isArray(payload) ? payload : [])
-                .filter(item => item && item.id !== undefined && !!item.titulo)
+                .filter(item =>
+                    item &&
+                    item.id !== undefined &&
+                    !!item.titulo &&
+                    item.source?.toLowerCase() !== 'youtube' &&
+                    typeof item.streamUrl === 'string' &&
+                    item.streamUrl.length > 0
+                )
                 .map(item => ({
                     source: item.source || 'Desconhecida',
                     id: String(item.id),
@@ -182,12 +192,7 @@ export async function pesquisarNoDispositivo(
                     artista: item.artista || 'Artista desconhecido',
                     capa: item.capa || null,
                     duracao: Number(item.duracao || 0),
-                    streamUrl: item.source?.toLowerCase() === 'youtube'
-                        ? `https://www.youtube.com/watch?v=${item.id}`
-                        : item.streamUrl || '',
-                    playerUrl: item.source?.toLowerCase() === 'youtube'
-                        ? (item.playerUrl || `https://www.youtube-nocookie.com/embed/${item.id}`)
-                        : undefined,
+                    streamUrl: item.streamUrl!,
                     permalinkUrl: item.source?.toLowerCase() === 'soundcloud' && typeof item.permalinkUrl === 'string'
                         ? item.permalinkUrl
                         : undefined,
