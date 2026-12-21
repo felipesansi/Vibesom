@@ -1,4 +1,5 @@
 import type { Artista, Musica, ResultadoPesquisa } from './apiMusica';
+import * as SecureStore from 'expo-secure-store';
 
 const AUDIUS_PROVIDERS = [
     'https://discoveryprovider.audius.co',
@@ -12,6 +13,26 @@ const API_BASE = (API_CONFIGURADA && !API_CONFIGURADA.includes('workers.dev')
     ? API_CONFIGURADA
     : 'https://vibesom-api.vercel.app').replace(/\/$/, '');
 const TEMPO_LIMITE_MS = 9000;
+const CHAVE_FONTE_PREFERIDA = 'vibesom.preferredAudioProvider';
+const NOMES_FONTE: Record<string, string[]> = {
+    saavn: ['saavn', 'jiosaavn'], soundcloud: ['soundcloud'], audius: ['audius'],
+    jamendo: ['jamendo'], archive: ['archive', 'internet archive'], palcomp3: ['palco mp3', 'palcomp3'],
+};
+
+async function priorizarFontePreferida(musicas: Musica[]): Promise<Musica[]> {
+    try {
+        const preferida = await SecureStore.getItemAsync(CHAVE_FONTE_PREFERIDA);
+        const nomes = preferida ? NOMES_FONTE[preferida] : undefined;
+        if (!nomes?.length) return musicas;
+        return [...musicas].sort((a, b) => {
+            const aPreferida = nomes.some(nome => a.source.toLowerCase().includes(nome));
+            const bPreferida = nomes.some(nome => b.source.toLowerCase().includes(nome));
+            return Number(bPreferida) - Number(aPreferida);
+        });
+    } catch {
+        return musicas;
+    }
+}
 
 type AudiusTrack = {
     id?: string | number;
@@ -198,8 +219,9 @@ export async function pesquisarNoDispositivo(
                         : undefined,
                 }));
             if (musicasApi.length) {
+                const musicasOrdenadas = await priorizarFontePreferida(musicasApi);
                 const artistas = new Map<string, Artista>();
-                for (const musica of musicasApi) {
+                for (const musica of musicasOrdenadas) {
                     const chave = normalizarTexto(musica.artista);
                     if (chave && !artistas.has(chave)) {
                         artistas.set(chave, {
@@ -210,7 +232,7 @@ export async function pesquisarNoDispositivo(
                         });
                     }
                 }
-                return { artistas: [...artistas.values()], musicas: musicasApi, playlists: [] };
+                return { artistas: [...artistas.values()], musicas: musicasOrdenadas, playlists: [] };
             }
         }
     } catch (error) {
@@ -229,7 +251,7 @@ export async function pesquisarNoDispositivo(
         if (chave && !artistas.has(chave)) artistas.set(chave, artista);
     }
 
-    return { artistas: [...artistas.values()], musicas, playlists: [] };
+    return { artistas: [...artistas.values()], musicas: await priorizarFontePreferida(musicas), playlists: [] };
 }
 
 /** Reencontra uma faixa pública e integral no Audius para restaurar a fila. */
