@@ -9,7 +9,7 @@ import React, {
     useState
 } from 'react';
 import { Alert } from 'react-native';
-import { Musica, pesquisar, resolverAudio, urlStreamCompleta } from '../lib/apiMusica';
+import { Musica, pesquisar, resolverAudio, resolverStreamNewPipe, urlStreamCompleta } from '../lib/apiMusica';
 import { obterArquivoMusicaBaixada } from '../app/services/DownloadMusica';
 import { carregarFilaPersistida, salvarFilaPersistida } from '../app/services/PersistenciaFilaPlayer';
 
@@ -221,16 +221,6 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
     }, [faixaAtual?.id, faixaAtual?.source, estado, player]);
 
     const tocar: ContextoPlayerValor['tocar'] = useCallback(async (musica, novaLista) => {
-        if (musica.source.toLowerCase() === 'youtube') {
-            requisicaoAtual.current += 1;
-            iniciarAoCarregar.current = false;
-            player.pause();
-            setErroMsg(null);
-            setEstado('pausado');
-            router.push({ pathname: '/youtube', params: { videoId: musica.id } });
-            return;
-        }
-
         const requisicao = ++requisicaoAtual.current;
         faixaRestauradaSemAudio.current = false;
         tentouFallbackRef.current = false;
@@ -257,12 +247,24 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
             }
             if (!url) {
                 try {
-                    const resolucao = await resolverAudio(musica.artista, musica.titulo);
+                    const ehYoutube = musica.source.toLowerCase() === 'youtube';
+                    const urlYoutube = ehYoutube
+                        ? `https://www.youtube.com/watch?v=${encodeURIComponent(musica.id)}`
+                        : '';
+                    let resolucao;
+                    if (ehYoutube) {
+                        try {
+                            resolucao = await resolverStreamNewPipe(urlYoutube);
+                        } catch (erroNewPipe) {
+                            console.warn('[Player] NewPipe indisponível; tentando outras fontes:', erroNewPipe);
+                        }
+                    }
+                    if (!resolucao) resolucao = await resolverAudio(musica.artista, musica.titulo);
                     if (requisicao !== requisicaoAtual.current) return;
                     url = urlStreamCompleta(resolucao.url || resolucao.streamUrl || '');
                 } catch (erroResolucao) {
                     if (requisicao !== requisicaoAtual.current) return;
-                    console.warn('[Player] API não encontrou uma fonte de áudio:', erroResolucao);
+                    console.warn('[Player] Nenhuma fonte de áudio foi encontrada:', erroResolucao);
                     const mensagem = 'Áudio não disponível para esta música no momento.';
                     setErroMsg(mensagem);
                     setEstado('erro');
