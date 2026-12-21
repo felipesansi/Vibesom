@@ -107,6 +107,26 @@ export default function TelaConfiguracoes() {
                     </View>
                 </View>
 
+                <View style={estilos.secao}>
+                    <Text style={estilos.subtitulo}>Reprodução e provedores</Text>
+                    <View style={estilos.grupo}>
+                        <TouchableOpacity
+                            style={estilos.itemMenu}
+                            onPress={() => router.push('/(Aplicativo)/plugins')}
+                            activeOpacity={0.7}
+                        >
+                            <View style={[estilos.iconeContainer, { backgroundColor: '#3B82F622' }]}>
+                                <Ionicons name="extension-puzzle-outline" size={21} color="#3B82F6" />
+                            </View>
+                            <View style={estilos.itemTexto}>
+                                <Text style={estilos.textoMenu}>Gerenciador de provedores</Text>
+                                <Text style={estilos.textoMenuDesc}>Metadados, áudio, letras e scrobble</Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={18} color={Tema.textoSuave} />
+                        </TouchableOpacity>
+                    </View>
+                </View>
+
                 {/* SoundCloud & Fontes de Áudio */}
                 <View style={estilos.secao}>
                     <Text style={estilos.subtitulo}>SoundCloud & Fontes de Áudio</Text>
