@@ -596,6 +596,35 @@ export async function buscarMusicasMB(artistaId: string, signal?: AbortSignal, a
     }
 }
 
+/** Resolve um link público do YouTube/SoundCloud usando o serviço NewPipe da API. */
+export async function resolverStreamNewPipe(url: string, signal?: AbortSignal): Promise<{
+    source: string; url: string; streamUrl: string; titulo: string; artista?: string; bitrate?: number;
+}> {
+    const params = new URLSearchParams({ url });
+    const response = await fetch(`${URL_BASE}/newpipe/resolve?${params.toString()}`, {
+        headers: { Accept: 'application/json' },
+        signal,
+    });
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok || !data || typeof data !== 'object') {
+        const message = data && typeof data === 'object' && 'erro' in data && typeof data.erro === 'string'
+            ? data.erro : `NewPipe não conseguiu resolver o áudio (${response.status}).`;
+        throw new Error(message);
+    }
+    const result = data as Record<string, unknown>;
+    const streamUrl = typeof result.streamUrl === 'string' ? result.streamUrl
+        : typeof result.url === 'string' ? result.url : '';
+    if (!streamUrl.startsWith('https://')) throw new Error('O NewPipe retornou um stream inválido.');
+    return {
+        source: typeof result.source === 'string' ? result.source : 'NewPipe',
+        url: streamUrl,
+        streamUrl,
+        titulo: typeof result.titulo === 'string' ? result.titulo : 'Faixa',
+        artista: typeof result.artista === 'string' ? result.artista : undefined,
+        bitrate: typeof result.bitrate === 'number' ? result.bitrate : undefined,
+    };
+}
+
 export async function resolverAudio(
     artista: string,
     faixa: string,
