@@ -57,7 +57,7 @@ export function ProvedorPlayer({ children }: { children: React.ReactNode }) {
 
     const player = useAudioPlayer(null);
     const status = useAudioPlayerStatus(player);
-    const statusError = 'error' in status ? statusError : null;
+    const statusError = 'error' in status ? status.error : null;
 
     // Configura sessão de áudio para reprodução em segundo plano
     useEffect(() => {
