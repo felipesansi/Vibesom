@@ -1,0 +1,22 @@
+name: Validar integração NewPipe no VibeSom
+on:
+  pull_request:
+    paths:
+      - 'src/contexto/ContextoPlayer.tsx'
+      - 'src/lib/apiMusica.ts'
+  push:
+    branches: [feat/newpipe-audio-resolution]
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx expo-doctor
+      - run: npx tsc --noEmit
+      - run: npx expo export --platform android
