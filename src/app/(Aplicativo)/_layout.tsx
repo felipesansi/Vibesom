@@ -76,6 +76,10 @@ export default function LayoutAplicativo() {
                 }}
             />
             <Tabs.Screen
+                name="plugins"
+                options={{ href: null }}
+            />
+            <Tabs.Screen
                 name="biblioteca/index"
                 options={{
                     href: null,
