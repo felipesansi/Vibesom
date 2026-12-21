@@ -3,7 +3,9 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Tema from '../../../constantes/Cores';
+import * as SecureStore from 'expo-secure-store';
 
+const CHAVE_FONTE_PREFERIDA = 'vibesom.preferredAudioProvider';
 const API_BASE = (process.env.EXPO_PUBLIC_API_URL?.trim() || 'https://vibesom-api.vercel.app').replace(/\/$/, '');
 type Provedor = { id: string; nome: string; categoria: 'metadados' | 'audio' | 'letras' | 'scrobble'; autor: string; status: 'ativo' | 'configurado' | 'requer_configuracao' | 'nao_integrado'; descricao: string };
 const SECOES = [
@@ -24,6 +26,8 @@ export default function GerenciadorPlugins() {
  const [carregando, setCarregando] = useState(true);
  const [atualizando, setAtualizando] = useState(false);
  const [erro, setErro] = useState<string | null>(null);
+ const [fontePreferida, setFontePreferida] = useState('auto');
+ const [salvandoPreferencia, setSalvandoPreferencia] = useState(false);
  const carregar = useCallback(async () => {
   try {
    setErro(null);
@@ -34,7 +38,19 @@ export default function GerenciadorPlugins() {
   } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível carregar os provedores.'); }
   finally { setCarregando(false); setAtualizando(false); }
  }, []);
- useEffect(() => { carregar(); }, [carregar]);
+ useEffect(() => {
+  carregar();
+  SecureStore.getItemAsync(CHAVE_FONTE_PREFERIDA).then(valor => setFontePreferida(valor || 'auto')).catch(() => setFontePreferida('auto'));
+ }, [carregar]);
+ const escolherFontePreferida = async (id: string) => {
+  setSalvandoPreferencia(true);
+  try {
+   if (id === 'auto') await SecureStore.deleteItemAsync(CHAVE_FONTE_PREFERIDA);
+   else await SecureStore.setItemAsync(CHAVE_FONTE_PREFERIDA, id);
+   setFontePreferida(id);
+  } catch { setErro('Não foi possível salvar a fonte preferida neste dispositivo.'); }
+  finally { setSalvandoPreferencia(false); }
+ };
  const atualizar = () => { setAtualizando(true); carregar(); };
 
  return <SafeAreaView style={estilos.container}>
@@ -46,7 +62,11 @@ export default function GerenciadorPlugins() {
   {carregando ? <View style={estilos.estado}><ActivityIndicator size="large" color={Tema.destaqueAlt} /><Text style={estilos.textoSecundario}>Carregando provedores…</Text></View>
   : erro ? <View style={estilos.estado}><Ionicons name="cloud-offline-outline" size={34} color={Tema.erro} /><Text style={estilos.erro}>{erro}</Text><TouchableOpacity style={estilos.botaoTentar} onPress={carregar}><Text style={estilos.botaoTentarTexto}>Tentar novamente</Text></TouchableOpacity></View>
   : <ScrollView contentContainerStyle={estilos.conteudo} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={atualizando} onRefresh={atualizar} tintColor={Tema.destaqueAlt} />}>
-   <Text style={estilos.intro}>Fontes organizadas por função. O estado exibido vem da VibeSom API; provedores ainda não integrados aparecem identificados como tal.</Text>
+   <Text style={estilos.intro}>Escolha a fonte de áudio que o VibeSom deve priorizar. Se ela não tiver uma faixa compatível, a busca continua nas demais fontes disponíveis.</Text>
+   <View style={estilos.preferencia}>
+    <View style={{ flex: 1 }}><Text style={estilos.nomeProvedor}>Prioridade de áudio</Text><Text style={estilos.descricaoProvedor}>A seleção é salva neste dispositivo.</Text></View>
+    <TouchableOpacity disabled={salvandoPreferencia} onPress={() => escolherFontePreferida('auto')} style={[estilos.autoBotao, fontePreferida === 'auto' && estilos.autoAtivo]}><Text style={estilos.autoTexto}>Automática</Text>{fontePreferida === 'auto' && <Ionicons name="checkmark-circle" size={16} color="#22C55E" />}</TouchableOpacity>
+   </View>
    {SECOES.map(secao => {
     const itens = provedores.filter(p => p.categoria === secao.id);
     return <View key={secao.id} style={estilos.secao}>
@@ -58,13 +78,14 @@ export default function GerenciadorPlugins() {
      <View style={estilos.cartao}>
       {itens.map((p, index) => {
        const estado = STATUS[p.status];
-       return <View key={p.id} style={[estilos.provedor, index > 0 && estilos.divisor]}>
-        <View style={[estilos.iconeProvedor, { backgroundColor: `${secao.cor}18` }]}><Ionicons name={(ICONES[p.id] || 'extension-puzzle-outline') as any} size={23} color={secao.cor} /></View>
+       return <TouchableOpacity key={p.id} activeOpacity={p.categoria === 'audio' && p.status === 'ativo' ? 0.7 : 1} disabled={p.categoria !== 'audio' || p.status !== 'ativo' || salvandoPreferencia} onPress={() => escolherFontePreferida(p.id)} style={[estilos.provedor, index > 0 && estilos.divisor]}>
+        <View style={[estilos.iconeProvedor, { backgroundColor: `${secao.cor}18` }]}><Ionicons name={(ICONES[p.id] || 'apps-outline') as any} size={23} color={secao.cor} /></View>
         <View style={estilos.info}>
          <Text style={estilos.nomeProvedor}>{p.nome}</Text><Text style={estilos.autor}>{secao.titulo} · {p.autor}</Text>
          <Text style={estilos.descricaoProvedor}>{p.descricao}</Text><Text style={[estilos.status, { color: estado.cor }]}>{estado.texto}</Text>
-        </View><Ionicons name="chevron-forward" size={18} color={Tema.textoSuave} />
-       </View>;
+         {p.categoria === 'audio' && p.status === 'ativo' && <Text style={[estilos.status, { color: fontePreferida === p.id ? '#22C55E' : Tema.textoSuave }]}>{fontePreferida === p.id ? 'Fonte preferida' : 'Toque para priorizar'}</Text>}
+        </View>{p.categoria === 'audio' && p.status === 'ativo' && fontePreferida === p.id ? <Ionicons name="checkmark-circle" size={22} color="#22C55E" /> : <Ionicons name="chevron-forward" size={18} color={Tema.textoSuave} />}
+       </TouchableOpacity>;
       })}
       {itens.length === 0 && <Text style={estilos.vazio}>Nenhum provedor cadastrado.</Text>}
      </View>
@@ -79,7 +100,7 @@ const estilos = StyleSheet.create({
  container: { flex: 1, backgroundColor: Tema.fundo },
  cabecalho: { minHeight: 62, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: Tema.borda },
  voltar: { width: 34, height: 42, justifyContent: 'center' }, titulo: { flex: 1, color: Tema.texto, fontSize: 20, fontWeight: '800' },
- conteudo: { padding: 18, paddingBottom: 36 }, intro: { color: Tema.textoSecundario, fontSize: 13, lineHeight: 19, marginBottom: 22 },
+ conteudo: { padding: 18, paddingBottom: 36 }, preferencia: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, marginBottom: 18, borderRadius: 13, borderWidth: 1, borderColor: Tema.borda, backgroundColor: Tema.superficie }, autoBotao: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: Tema.borda }, autoAtivo: { borderColor: '#22C55E' }, autoTexto: { color: Tema.texto, fontSize: 11, fontWeight: '700' }, intro: { color: Tema.textoSecundario, fontSize: 13, lineHeight: 19, marginBottom: 22 },
  secao: { marginBottom: 22 }, secaoTitulo: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
  iconeSecao: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
  nomeSecao: { color: Tema.texto, fontSize: 18, fontWeight: '800' }, descricaoSecao: { color: Tema.textoSuave, fontSize: 12, marginTop: 2 },
