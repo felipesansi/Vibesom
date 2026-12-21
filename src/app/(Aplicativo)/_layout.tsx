@@ -76,6 +76,10 @@ export default function LayoutAplicativo() {
                 }}
             />
             <Tabs.Screen
+                name="reproduzindo"
+                options={{ href: null }}
+            />
+            <Tabs.Screen
                 name="plugins"
                 options={{ href: null }}
             />
