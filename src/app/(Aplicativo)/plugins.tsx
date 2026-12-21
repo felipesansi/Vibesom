@@ -91,7 +91,7 @@ export default function GerenciadorPlugins() {
      </View>
     </View>;
    })}
-   <View style={estilos.nota}><Ionicons name="information-circle-outline" size={20} color={Tema.textoSecundario} /><Text style={estilos.notaTexto}>Esta primeira etapa apresenta o catálogo real da API. Instalar, remover e escolher um provedor padrão só será habilitado quando a preferência também estiver ligada ao mecanismo de pesquisa e reprodução.</Text></View>
+   <View style={estilos.nota}><Ionicons name="information-circle-outline" size={20} color={Tema.textoSecundario} /><Text style={estilos.notaTexto}>A fonte preferida é salva neste dispositivo e priorizada na pesquisa. As opções de instalação e remoção de plugins externos não são simuladas: dependem de uma integração real no backend.</Text></View>
   </ScrollView>}
  </SafeAreaView>;
 }
