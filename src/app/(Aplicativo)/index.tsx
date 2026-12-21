@@ -116,7 +116,7 @@ export default function TelaConfiguracoes() {
                             activeOpacity={0.7}
                         >
                             <View style={[estilos.iconeContainer, { backgroundColor: '#3B82F622' }]}>
-                                <Ionicons name="extension-puzzle-outline" size={21} color="#3B82F6" />
+                                <Ionicons name="apps-outline" size={21} color="#3B82F6" />
                             </View>
                             <View style={estilos.itemTexto}>
                                 <Text style={estilos.textoMenu}>Gerenciador de provedores</Text>
