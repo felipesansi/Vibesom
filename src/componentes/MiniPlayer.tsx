@@ -93,7 +93,7 @@ export function MiniPlayer() {
                     activeOpacity={0.85}
                     onPressIn={pressIn}
                     onPressOut={pressOut}
-                    onPress={() => router.push('/biblioteca' as any)}
+                    onPress={() => router.push('/reproduzindo' as any)}
                     style={estilos.capaWrapper}
                 >
                     {faixaAtual.capa ? (
