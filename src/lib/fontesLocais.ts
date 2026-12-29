@@ -10,7 +10,7 @@ const APP_NAME = 'VibeSom';
 const API_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL?.trim();
 const API_BASE = (API_CONFIGURADA && !API_CONFIGURADA.includes('workers.dev')
     ? API_CONFIGURADA
-    : 'https://vibesom-api.vercel.app').replace(/\/$/, '');
+    : 'https://vibesom-api-1.onrender.com').replace(/\/$/, '');
 const TEMPO_LIMITE_MS = 9000;
 
 type AudiusTrack = {
@@ -173,18 +173,16 @@ export async function pesquisarNoDispositivo(
                 source?: string; id?: string | number; titulo?: string; artista?: string;
                 capa?: string | null; duracao?: number; streamUrl?: string; playerUrl?: string; permalinkUrl?: string;
             }>;
-            // A busca principal entrega somente faixas com URL de áudio de uma fonte
-            // que disponibiliza streaming direto. Resultados YouTube exigem o player
-            // oficial e não devem ser convertidos em URLs de áudio pelo aplicativo.
+            // Mantém vídeos do YouTube na busca: eles abrem no player oficial,
+            // enquanto as demais fontes precisam oferecer uma URL de áudio.
             const musicasApi: Musica[] = (Array.isArray(payload) ? payload : [])
-                .filter(item =>
-                    item &&
-                    item.id !== undefined &&
-                    !!item.titulo &&
-                    item.source?.toLowerCase() !== 'youtube' &&
-                    typeof item.streamUrl === 'string' &&
-                    item.streamUrl.length > 0
-                )
+                .filter(item => {
+                    if (!item || item.id === undefined || !item.titulo) return false;
+                    if (item.source?.toLowerCase() === 'youtube') {
+                        return /^[A-Za-z0-9_-]{11}$/.test(String(item.id));
+                    }
+                    return typeof item.streamUrl === 'string' && item.streamUrl.length > 0;
+                })
                 .map(item => ({
                     source: item.source || 'Desconhecida',
                     id: String(item.id),
@@ -192,7 +190,8 @@ export async function pesquisarNoDispositivo(
                     artista: item.artista || 'Artista desconhecido',
                     capa: item.capa || null,
                     duracao: Number(item.duracao || 0),
-                    streamUrl: item.streamUrl!,
+                    streamUrl: typeof item.streamUrl === 'string' ? item.streamUrl : '',
+                    playerUrl: typeof item.playerUrl === 'string' ? item.playerUrl : undefined,
                     permalinkUrl: item.source?.toLowerCase() === 'soundcloud' && typeof item.permalinkUrl === 'string'
                         ? item.permalinkUrl
                         : undefined,
