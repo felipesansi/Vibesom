@@ -3,7 +3,7 @@ const API_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL?.trim();
 const URL_BASE = (
     API_CONFIGURADA && !API_CONFIGURADA.includes('workers.dev')
         ? API_CONFIGURADA
-        : 'https://vibesom-api.vercel.app'
+        : 'https://vibesom-api-1.onrender.com'
 ).replace(/\/$/, '');
 
 
