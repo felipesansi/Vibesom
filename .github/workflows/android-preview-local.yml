@@ -1,0 +1,78 @@
+name: Expo Preview Android (local)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/android-preview-local.yml'
+      - 'app.json'
+      - 'eas.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'app/**'
+      - 'src/**'
+      - 'assets/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vibesom-android-preview-local
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Gerar APK Preview sem cota EAS
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: 'true'
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_PUBLIC_API_URL: https://vibesom-api-1.onrender.com
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Validar token Expo
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "::error::Configure EXPO_TOKEN nos secrets do GitHub."; exit 1; }
+          npx --yes eas-cli@latest whoami
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar configuração Expo
+        run: npx expo config --type public --json > /tmp/vibesom-expo-config.json
+
+      - name: Compilar APK localmente
+        run: |
+          npx --yes eas-cli@latest build --platform android --profile preview --local --non-interactive --output ./VibeSom-preview.apk
+          test -s ./VibeSom-preview.apk
+          file ./VibeSom-preview.apk
+
+      - name: Publicar APK para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeSom-preview-android
+          path: ./VibeSom-preview.apk
+          if-no-files-found: error
+          retention-days: 14
